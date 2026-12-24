@@ -1,0 +1,26 @@
+{
+  "model_type": "convolutional_autoencoder",
+  "dataset_source": "dataset/unlabelled",
+  "original_train_patches": 9,
+  "fit_train_patches": 18,
+  "val_patches": 3,
+  "augmented": true,
+  "epochs": 40,
+  "train_files": [
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r192_c0.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r0_c64.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_r128_c0.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_r0_c128.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r64_c64.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r0_c0.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r128_c64.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_r128_c128.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r128_c0.png"
+  ],
+  "val_files": [
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r64_c0.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_w64_r192_c192.png",
+    "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_r0_c0.png"
+  ],
+  "note": "Demonstrative prototype trained on a small unlabelled GEBCO 2026 regional dataset; not scientifically validated."
+}
