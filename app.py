@@ -76,6 +76,7 @@ def main() -> None:
 
     try:
         image = Image.open(uploaded_file)
+        image.load()
     except Exception as exc:
         st.error(f"Could not read the uploaded image: {exc}")
         return
@@ -85,7 +86,11 @@ def main() -> None:
         return
 
     # Preprocess identically to training: RGB -> 128x128 -> float32 in [0.0, 1.0].
-    orig_array = preprocess_pil_image(image)
+    try:
+        orig_array = preprocess_pil_image(image)
+    except Exception as exc:
+        st.error(f"Could not preprocess the uploaded image: {exc}")
+        return
     batch_input = np.expand_dims(orig_array, axis=0)
 
     model = load_trained_model(str(MODEL_PATH), MODEL_PATH.stat().st_mtime)

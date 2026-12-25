@@ -16,20 +16,24 @@ The scientific objective is to evaluate whether a lightweight symmetric convolut
 
 ## Methodology
 
-1. **Dataset (`dataset/unlabelled/`)**
-   - Uses 12 unlabelled `128 × 128` PNG patches (`4` from a `128 × 128` raster window and `8` from a `64 × 64` window resized to `128 × 128`) extracted from the regional GEBCO 2026 Sangihe GeoTIFF (`gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff.tif`) stored in `raw_data/`, with geographic and provenance metadata recorded in `dataset/metadata.csv`.
-   - Splits the 12 patches deterministically (`random_state=42`, `test_size=0.25`) into **9 training patches** and **3 held-out validation patches**.
-   - Applies modest horizontal-flip augmentation on the training split only (`9 → 18` training patches; configurable with `--no-augment`).
-2. **Preprocessing (`preprocess.py`)**
+1. **Raw Data vs. Rendered RGB Inputs (`prepare_dataset.py`)**
+   - Raw GEBCO 2026 elevation grids (`raw_data/gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff.tif`, `264 × 288`, `EPSG:4326`, elevation `-4837 m` to `+1663 m`) store physical seafloor/land elevation in metres.
+   - `prepare_dataset.py` renders each elevation window into a `128 × 128` 3-channel grayscale-RGB PNG using fixed NW hillshade illumination (azimuth `315°`, altitude `45°`), fixed-scale depth normalisation (`[-8000, 0] m`), a `0.6 × hillshade + 0.4 × norm_depth` blend, and `BILINEAR` resizing when `window_size != 128`.
+   - The autoencoder operates on these **rendered RGB imagery patches**, not on raw numerical elevation grids.
+2. **Dataset (`dataset/unlabelled/`)**
+   - Contains **12 unlabelled `128 × 128` RGB PNG patches** from the Sangihe region: `4` extracted with a `128 × 128` window and `8` extracted with a `64 × 64` window resized to `128 × 128`. Geographic bounds, elevation ranges, and provenance are recorded in `dataset/metadata.csv`.
+   - Splits deterministically (`random_state=42`, `test_size=0.25`) into **9 training patches** and **3 held-out validation patches**.
+   - Applies horizontal-flip augmentation on the training split only (`9 → 18` training patches; configurable with `--no-augment`). Validation patches are never augmented.
+3. **Preprocessing (`preprocess.py`)**
    - Converts images to 3-channel RGB, resizes to `128 × 128` (`BILINEAR`), and normalises pixel values from `[0, 255]` to `[0.0, 1.0]` (`float32`).
    - Reused identically across training, evaluation, and Streamlit inference.
-3. **Training (`train.py`)**
-   - Trains the autoencoder to minimise Mean Squared Error (`mse`) between input patches and reconstructed outputs using the `adam` optimiser while tracking Mean Absolute Error (`mae`).
+4. **Training (`train.py`)**
+   - Sets `tf.keras.utils.set_random_seed(42)` and trains the autoencoder to minimise Mean Squared Error (`mse`) using the `adam` optimiser while tracking Mean Absolute Error (`mae`).
    - Saves the trained model to `models/abyssal_autoencoder.keras`, metadata to `models/model_metadata.json`, and loss curves to `outputs/training_history.png`.
-4. **Evaluation (`evaluate.py`)**
+5. **Evaluation (`evaluate.py`)**
    - Computes validation reconstruction **MSE** and **MAE** (overall and per patch) and saves a visual comparison (`Original`, `Reconstructed`, `Abs Error`) to `outputs/reconstructions.png`.
-5. **Interactive Demo (`app.py`)**
-   - Streamlit interface to upload a bathymetric patch and view the original image, reconstructed output, MSE, and MAE side by side.
+6. **Interactive Demo (`app.py`)**
+   - Streamlit interface to upload a bathymetric patch and view the original `128 × 128` image, reconstructed output, MSE, and MAE side by side.
 
 ---
 
@@ -69,6 +73,11 @@ Trained for `40` epochs (`batch_size=4`, `random_state=42`, horizontal-flip augm
 
 Visual outputs are saved in `outputs/training_history.png`, `outputs/reconstructions.png`, and `outputs/abyssal_app_screenshot.png`.
 
+> **Why Validation Error Is Lower Than Training Error:** The lower validation MSE/MAE does **not** prove out-of-region generalisation. Three verified factors explain it:
+> 1. **Spatial overlap (leakage):** Because the 12-patch baseline combines `128 × 128` windows and `64 × 64` sub-windows from the same `264 × 288` grid before splitting at the patch level, `w64_r192_c192.png` lies 100% inside training patch `r128_c128.png`, and `r0_c0.png` shares 75% of its footprint with three `64 × 64` training patches.
+> 2. **Terrain contrast asymmetry:** All 3 high-relief patches containing above-sea-level land/island topography (`r0_c128`, `r128_c0`, `r128_c128`) fell in the training split, whereas all 3 validation patches are purely submarine, including the smoothest patch in the dataset (`w64_r64_c0.png`).
+> 3. **Epoch-averaged vs. end-of-epoch evaluation:** Keras reports epoch-40 training loss averaged across mini-batches while weights are still updating (`0.001268`), whereas validation loss is computed once after epoch-40 updates complete (evaluating the final saved weights on the 9 training patches gives `MSE = 0.000771`, `MAE = 0.017164`).
+
 ---
 
 ## Project Structure
@@ -83,6 +92,8 @@ abyssal/
     prepare_dataset.py
     requirements.txt
     README.md
+    tests/
+        test_abyssal.py
     raw_data/
     dataset/
         unlabelled/
@@ -134,13 +145,39 @@ python evaluate.py
 streamlit run app.py
 ```
 
+### 6. Run the Automated Test Suite
+Install `pytest` into the active virtual environment and run:
+```powershell
+pip install pytest
+pytest -v
+```
+
+---
+
+## Reproducibility Notes
+
+- **Verified Environment:** Tested on Windows with Python `3.12.10` and TensorFlow `2.18.1` (see `requirements.txt` for pinned version ranges).
+- **Determinism:** Dataset splitting uses `random_state=42` (`test_size=0.25`) and training sets `tf.keras.utils.set_random_seed(42)`.
+- **Hardware Caveat:** Exact bitwise reproducibility across different CPUs, GPUs, operating systems, or oneDNN instruction sets is not guaranteed; minor floating-point variations may occur when retraining from scratch. Saved-model inference on identical hardware is deterministic.
+
 ---
 
 ## Limitations
 
-1. **Very Small Dataset:** Only 12 unlabelled patches from one GEBCO 2026 regional grid are used; results demonstrate pipeline functionality only and are not scientifically validated.
-2. **Unsupervised Reconstruction Only:** The autoencoder reconstructs input bathymetric textures and does not identify geological classes, detect volcanoes, or predict eruptions.
-3. **2D Patch Representation:** Rendered PNG patches compress raw elevation into fixed-scale `[0, 1]` images and do not retain absolute depth units or geospatial coordinates during model inference.
+1. **Very Small, Geographically Restricted Dataset:** Only 12 unlabelled patches from a single GEBCO 2026 regional grid (`Sangihe region`) are used; results demonstrate pipeline functionality only and are not scientifically validated.
+2. **Spatial Overlap Between Splits:** Combining `128 × 128` and `64 × 64` windows from the same regional raster with a patch-level random split causes geographic overlap between training and validation patches, making validation metrics optimistic.
+3. **Unsupervised Reconstruction Only:** The autoencoder reconstructs input bathymetric textures and does **not** identify geological classes, detect submarine volcanoes, or predict volcanic eruptions.
+4. **2D Rendered RGB Inputs:** Rendered PNG patches compress raw elevation into `[0, 1]` hillshaded RGB images and do not retain absolute depth units (metres) or geospatial coordinates during model inference.
+
+---
+
+## Future Research Directions
+
+The following extensions are intentionally out of scope for this undergraduate prototype:
+
+1. **Multi-Region Sampling & Spatially Disjoint Splits:** Collect bathymetric grids across multiple ocean basins and enforce non-overlapping geographic blocks between training, validation, and test sets.
+2. **Direct Elevation-Grid Modelling:** Train models directly on physical bathymetric elevation arrays (in metres) rather than hillshaded RGB renderings.
+3. **Verified Geological Ground Truth:** Incorporate peer-reviewed submarine volcano catalogues or multibeam survey labels before attempting any supervised classification or geological feature detection.
 
 ---
 

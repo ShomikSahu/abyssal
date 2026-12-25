@@ -5,6 +5,7 @@ the held-out validation split from dataset/unlabelled/, saving a visual
 comparison figure to outputs/reconstructions.png.
 """
 
+import re
 from pathlib import Path
 from typing import List
 
@@ -25,12 +26,10 @@ RECON_PLOT_PATH = OUTPUTS_DIR / "reconstructions.png"
 
 def _format_patch_title(filename: str) -> str:
     """Wrap long GEBCO patch filenames onto two lines so plot titles do not clip."""
-    if "_w" in filename:
-        prefix, rest = filename.split("_w", 1)
-        return f"{prefix}\n_w{rest}"
-    if "_r" in filename:
-        prefix, rest = filename.rsplit("_r", 1)
-        return f"{prefix}\n_r{rest}"
+    match = re.search(r"(_w\d+_r\d+_c\d+|_r\d+_c\d+)", filename)
+    if match:
+        idx = match.start()
+        return f"{filename[:idx]}\n{filename[idx:]}"
     return filename
 
 
