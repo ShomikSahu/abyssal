@@ -29,6 +29,10 @@ outputs/Screenshot *.png
 .env
 .env.*
 
+# Frontend dependencies and build artifacts
+frontend/node_modules/
+frontend/dist/
+
 # Editor, IDE, logs, and OS temporary files
 .vscode/
 .idea/

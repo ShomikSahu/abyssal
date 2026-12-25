@@ -1,19 +1,16 @@
 """Automated verification suite for the ABYSSAL bathymetric autoencoder prototype."""
 
 import csv
-import io
 import json
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 import tensorflow as tf
 from PIL import Image
 
-import app as abyssal_app
 from evaluate import _format_patch_title
 from model import build_autoencoder_model
 from prepare_dataset import (
@@ -247,96 +244,3 @@ def test_prepare_dataset_cli_rejects_invalid_arguments(bad_args):
     )
     assert proc.returncode != 0
 
-
-# ---------------------------------------------------------------------------
-# 5. Streamlit App Verification
-# ---------------------------------------------------------------------------
-
-
-def test_streamlit_app_renders_cleanly_with_model():
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_file(str(ROOT_DIR / "app.py"), default_timeout=30)
-    at.run()
-    assert not at.exception
-    assert any("ABYSSAL" in t.value for t in at.title)
-    assert len(at.info) >= 1
-    assert len(at.warning) == 0
-
-
-def test_streamlit_app_handles_missing_model_gracefully(monkeypatch, tmp_path):
-    warnings = []
-    monkeypatch.setattr(abyssal_app, "MODEL_PATH", tmp_path / "nonexistent.keras")
-    monkeypatch.setattr(abyssal_app.st, "set_page_config", lambda **kwargs: None)
-    monkeypatch.setattr(abyssal_app.st, "title", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "subheader", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "info", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "caption", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "warning", lambda msg: warnings.append(msg))
-    monkeypatch.setattr(abyssal_app.st, "file_uploader", lambda *a, **k: None)
-
-    abyssal_app.main()
-    assert len(warnings) == 1
-    assert "No trained autoencoder" in warnings[0]
-
-
-def test_streamlit_app_handles_corrupt_image_gracefully(monkeypatch):
-    errors = []
-    monkeypatch.setattr(abyssal_app.st, "set_page_config", lambda **kwargs: None)
-    monkeypatch.setattr(abyssal_app.st, "title", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "subheader", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "info", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "caption", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "warning", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "error", lambda msg: errors.append(msg))
-    monkeypatch.setattr(
-        abyssal_app.st,
-        "file_uploader",
-        lambda *a, **k: io.BytesIO(b"not-a-valid-image-file"),
-    )
-
-    abyssal_app.main()
-    assert len(errors) == 1
-    assert "Could not read the uploaded image" in errors[0]
-
-
-def test_streamlit_app_end_to_end_reconstruction_on_real_patch(monkeypatch):
-    real_patch = UNLABELLED_DIR / "gebco_2026_n3.7_s2.6_w124.8_e126.0_geotiff_r128_c0.png"
-    uploaded = io.BytesIO(real_patch.read_bytes())
-    metrics = {}
-    images = []
-
-    class DummyCol:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def image(self, img, caption=""):
-            images.append((img.shape, caption))
-
-        def metric(self, label, value):
-            metrics[label] = value
-
-    monkeypatch.setattr(abyssal_app.st, "set_page_config", lambda **kwargs: None)
-    monkeypatch.setattr(abyssal_app.st, "title", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "subheader", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "info", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "caption", lambda *a, **k: None)
-    monkeypatch.setattr(abyssal_app.st, "markdown", lambda *a, **k: None)
-    monkeypatch.setattr(
-        abyssal_app.st,
-        "image",
-        lambda img, caption="": images.append((img.shape, caption)),
-    )
-    monkeypatch.setattr(abyssal_app.st, "columns", lambda n: [DummyCol() for _ in range(n)])
-    monkeypatch.setattr(abyssal_app.st, "file_uploader", lambda *a, **k: uploaded)
-    monkeypatch.setattr(abyssal_app, "load_trained_model", lambda p, m: tf.keras.models.load_model(p))
-
-    abyssal_app.main()
-    assert len(images) == 2
-    assert images[0][0] == (128, 128, 3)
-    assert images[1][0] == (128, 128, 3)
-    assert float(metrics["Mean Squared Error (MSE)"]) == pytest.approx(0.001612, abs=1e-5)
-    assert float(metrics["Mean Absolute Error (MAE)"]) == pytest.approx(0.025526, abs=1e-5)

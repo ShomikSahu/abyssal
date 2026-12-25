@@ -26,14 +26,15 @@ The scientific objective is to evaluate whether a lightweight symmetric convolut
    - Applies horizontal-flip augmentation on the training split only (`9 → 18` training patches; configurable with `--no-augment`). Validation patches are never augmented.
 3. **Preprocessing (`preprocess.py`)**
    - Converts images to 3-channel RGB, resizes to `128 × 128` (`BILINEAR`), and normalises pixel values from `[0, 255]` to `[0.0, 1.0]` (`float32`).
-   - Reused identically across training, evaluation, and Streamlit inference.
+   - Reused identically across training, evaluation, and FastAPI inference.
 4. **Training (`train.py`)**
    - Sets `tf.keras.utils.set_random_seed(42)` and trains the autoencoder to minimise Mean Squared Error (`mse`) using the `adam` optimiser while tracking Mean Absolute Error (`mae`).
    - Saves the trained model to `models/abyssal_autoencoder.keras`, metadata to `models/model_metadata.json`, and loss curves to `outputs/training_history.png`.
 5. **Evaluation (`evaluate.py`)**
    - Computes validation reconstruction **MSE** and **MAE** (overall and per patch) and saves a visual comparison (`Original`, `Reconstructed`, `Abs Error`) to `outputs/reconstructions.png`.
-6. **Interactive Demo (`app.py`)**
-   - Streamlit interface to upload a bathymetric patch and view the original `128 × 128` image, reconstructed output, MSE, and MAE side by side.
+6. **Web Application (`backend/` + `frontend/`)**
+   - **FastAPI Backend (`backend/`):** Loads `models/abyssal_autoencoder.keras` once at startup and serves `GET /api/health`, `GET /api/model/info`, and `POST /api/reconstruction` using the shared `preprocess.py` pipeline.
+   - **React + TypeScript Frontend (`frontend/`):** Vite-based oceanographic research workstation with Overview, Reconstruction Workspace (upload, side-by-side comparison, MSE/MAE, PNG download), Model Information, and Dataset Information sections.
 
 ---
 
@@ -84,7 +85,6 @@ Visual outputs are saved in `outputs/training_history.png`, `outputs/reconstruct
 
 ```text
 abyssal/
-    app.py
     train.py
     evaluate.py
     model.py
@@ -92,8 +92,23 @@ abyssal/
     prepare_dataset.py
     requirements.txt
     README.md
+    backend/
+        main.py
+        routes.py
+        inference.py
+        schemas.py
+    frontend/
+        package.json
+        vite.config.ts
+        src/
+            App.tsx
+            api.ts
+            types.ts
+            styles.css
+            App.test.tsx
     tests/
         test_abyssal.py
+        test_backend_api.py
     raw_data/
     dataset/
         unlabelled/
@@ -140,16 +155,36 @@ python train.py --epochs 40 --batch-size 4
 python evaluate.py
 ```
 
-### 5. Launch the Streamlit Application
+### 5. Run the Web Application (FastAPI Backend + React Frontend)
+
+**Terminal 1 — Start the FastAPI backend (`http://localhost:8000`):**
 ```powershell
-streamlit run app.py
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### 6. Run the Automated Test Suite
-Install `pytest` into the active virtual environment and run:
+**Terminal 2 — Install frontend dependencies and start the Vite dev server (`http://localhost:5173`):**
 ```powershell
-pip install pytest
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` in your browser. To point the frontend at a custom backend URL, set `VITE_API_BASE_URL` (defaults to `http://localhost:8000`).
+
+### 6. Run the Automated Test Suites
+
+**Python & FastAPI Backend Tests:**
+```powershell
+pip install pytest httpx
 pytest -v
+```
+
+**React Frontend Tests, Type Checking & Production Build:**
+```powershell
+cd frontend
+npm run typecheck
+npm test
+npm run build
 ```
 
 ---
