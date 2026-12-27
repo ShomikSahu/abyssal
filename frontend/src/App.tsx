@@ -301,11 +301,15 @@ export default function App() {
                 <input
                   id="patch-upload"
                   type="file"
-                  accept=".png,.jpg,.jpeg,.tif,.tiff,.bmp,image/*"
+                  accept=".png,.jpg,.jpeg,.bmp,image/png,image/jpeg,image/bmp"
                   onChange={handleFileChange}
                 />
                 <p className="upload-hint">
-                  Accepted formats: PNG, JPG, JPEG, TIF, TIFF, BMP (max 15 MB).
+                  Accepted formats: rendered 8-bit PNG, JPG, JPEG, or BMP
+                  bathymetric patches (max 15 MB). Raw GEBCO GeoTIFF (.tif/.tiff)
+                  elevation rasters are not directly supported — render 128×128
+                  RGB patches first using{" "}
+                  <span className="mono">python prepare_dataset.py</span>.
                 </p>
               </div>
 

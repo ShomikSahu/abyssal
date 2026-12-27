@@ -23,7 +23,7 @@ from backend.schemas import (
     ReconstructionResponse,
     TrainingConfigInfo,
 )
-from preprocess import IMAGE_SIZE, VALID_EXTENSIONS, preprocess_pil_image
+from preprocess import IMAGE_SIZE, preprocess_pil_image
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_MODEL_PATH = BASE_DIR / "models" / "abyssal_autoencoder.keras"
@@ -31,6 +31,18 @@ DEFAULT_METADATA_PATH = BASE_DIR / "models" / "model_metadata.json"
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_IMAGE_DIMENSION = 4096
+
+ACCEPTED_INFERENCE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp")
+RAW_RASTER_EXTENSIONS = (".tif", ".tiff", ".nc")
+ACCEPTED_IMAGE_FORMATS = {"PNG", "JPEG", "BMP"}
+ACCEPTED_PIL_MODES = {"RGB", "RGBA", "L", "LA", "P"}
+
+RAW_RASTER_ERROR_MESSAGE = (
+    "Raw GeoTIFF and numerical elevation rasters are not accepted directly for "
+    "inference. Convert raw GEBCO elevation grids into rendered 128x128 RGB "
+    "bathymetric patches first using 'python prepare_dataset.py', then upload "
+    "a rendered 8-bit PNG, JPG, JPEG, or BMP image."
+)
 
 SCOPE_NOTICE = (
     "Demonstrative undergraduate prototype trained on 12 unlabelled GEBCO 2026 "
@@ -180,14 +192,26 @@ class AbyssalInferenceService:
 
         safe_name = Path(filename or "upload.png").name
         suffix = Path(safe_name).suffix.lower()
-        if suffix and suffix not in VALID_EXTENSIONS:
+        if suffix in RAW_RASTER_EXTENSIONS:
+            raise ImageValidationError(RAW_RASTER_ERROR_MESSAGE)
+        if suffix and suffix not in ACCEPTED_INFERENCE_EXTENSIONS:
             raise ImageValidationError(
-                "Unsupported image file extension. Accepted formats: PNG, JPG, JPEG, TIF, TIFF, BMP."
+                "Unsupported file extension. Upload a rendered 8-bit PNG, JPG, JPEG, or BMP bathymetric patch."
             )
 
         try:
             with Image.open(io.BytesIO(raw_bytes)) as img:
                 img.load()
+                if img.format == "TIFF":
+                    raise ImageValidationError(RAW_RASTER_ERROR_MESSAGE)
+                if img.format not in ACCEPTED_IMAGE_FORMATS:
+                    raise ImageValidationError(
+                        "Unsupported image format. Upload a rendered 8-bit PNG, JPG, JPEG, or BMP bathymetric patch."
+                    )
+                if img.mode not in ACCEPTED_PIL_MODES:
+                    raise ImageValidationError(
+                        f"Unsupported image mode '{img.mode}'. {RAW_RASTER_ERROR_MESSAGE}"
+                    )
                 orig_width, orig_height = img.size
                 orig_mode = img.mode
                 if orig_width < 1 or orig_height < 1:

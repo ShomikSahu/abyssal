@@ -144,6 +144,13 @@ describe("ABYSSAL Frontend Workstation", () => {
     render(<App />);
 
     const fileInput = screen.getByLabelText(/Select a Bathymetric Image Patch/i);
+    expect(fileInput).toHaveAttribute(
+      "accept",
+      ".png,.jpg,.jpeg,.bmp,image/png,image/jpeg,image/bmp"
+    );
+    expect(
+      screen.getByText(/Raw GEBCO GeoTIFF/i)
+    ).toBeInTheDocument();
     const file = new File(["fake-png-bytes"], "sample_patch.png", {
       type: "image/png",
     });
